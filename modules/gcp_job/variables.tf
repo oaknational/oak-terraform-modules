@@ -142,3 +142,101 @@ variable "schedule" {
     error_message = "Invalid formatted cron"
   }
 }
+
+variable "max_retries" {
+  description = "How many times Cloud Run retries a failed task before failing the execution (0-10). Set 0 for jobs that must never be re-run automatically"
+  type        = number
+  nullable    = false
+  default     = 3
+
+  validation {
+    condition     = var.max_retries >= 0 && var.max_retries <= 10 && floor(var.max_retries) == var.max_retries
+    error_message = "Max retries must be a whole number between 0 and 10"
+  }
+}
+
+variable "task_timeout_seconds" {
+  description = "How long a task may run, in seconds, before Cloud Run stops it (1-86400, i.e. up to 24 hours)"
+  type        = number
+  nullable    = false
+  default     = 600
+
+  validation {
+    condition = (
+      var.task_timeout_seconds >= 1 &&
+      var.task_timeout_seconds <= 86400 &&
+      floor(var.task_timeout_seconds) == var.task_timeout_seconds
+    )
+    error_message = "Task timeout must be a whole number of seconds between 1 and 86400"
+  }
+}
+
+variable "vpc_access" {
+  description = <<-EOT
+  Connect the job to a VPC with direct VPC egress, e.g. to reach Cloud SQL over private IP.
+  network and subnetwork take a name or full resource name.
+  egress is PRIVATE_RANGES_ONLY (default, public traffic goes straight to the internet) or ALL_TRAFFIC.
+  Leave null for no VPC access.
+  EOT
+  type = object({
+    network    = string
+    subnetwork = string
+    egress     = optional(string, "PRIVATE_RANGES_ONLY")
+  })
+  nullable = true
+  default  = null
+
+  validation {
+    condition = var.vpc_access == null ? true : (
+      var.vpc_access.network == null ? false : trimspace(var.vpc_access.network) != ""
+    )
+    error_message = "VPC network must not be empty"
+  }
+
+  validation {
+    condition = var.vpc_access == null ? true : (
+      var.vpc_access.subnetwork == null ? false : trimspace(var.vpc_access.subnetwork) != ""
+    )
+    error_message = "VPC subnetwork must not be empty"
+  }
+
+  validation {
+    condition     = var.vpc_access == null ? true : contains(["PRIVATE_RANGES_ONLY", "ALL_TRAFFIC"], var.vpc_access.egress)
+    error_message = "VPC egress must be PRIVATE_RANGES_ONLY or ALL_TRAFFIC"
+  }
+}
+
+variable "secret_environment_variables" {
+  description = <<-EOT
+  Environment variables whose values come from Secret Manager.
+  secret takes the secret name (same project) or projects/{project}/secrets/{name}.
+  version defaults to "latest", so a new secret version is used from the next execution.
+  The job service account needs roles/secretmanager.secretAccessor on each secret; this module does not grant it.
+  EOT
+  type = list(object({
+    name    = string
+    secret  = string
+    version = optional(string, "latest")
+  }))
+  nullable = false
+  default  = []
+
+  validation {
+    condition     = length(distinct([for v in var.secret_environment_variables : v.name])) == length(var.secret_environment_variables)
+    error_message = "Secret environment variable names must be unique"
+  }
+
+  validation {
+    condition = alltrue([
+      for v in var.secret_environment_variables : v.secret == null ? false : trimspace(v.secret) != ""
+    ])
+    error_message = "Each secret environment variable needs a secret"
+  }
+
+  validation {
+    condition = alltrue([
+      for v in var.secret_environment_variables : trimspace(v.version) != ""
+    ])
+    error_message = "Secret version must not be empty. Use \"latest\" or a version number"
+  }
+}

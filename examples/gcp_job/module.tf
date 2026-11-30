@@ -11,12 +11,28 @@ module "hosting" {
 
   docker_image = "europe-west2-docker.pkg.dev/example-org/xx/demo:${var.tag_id}"
 
-  service_account_email = var.service_account_email
+  job_service_account_email       = var.job_service_account_email
+  scheduler_service_account_email = var.scheduler_service_account_email
 
-  env_vars = [
+  max_retries          = 0
+  task_timeout_seconds = 3600
+
+  vpc_access = {
+    network    = var.vpc_network
+    subnetwork = var.vpc_subnetwork
+  }
+
+  environment_variables = [
     {
       name  = "ENV",
       value = var.env,
+    },
+  ]
+
+  secret_environment_variables = [
+    {
+      name   = "DATABASE_PASSWORD"
+      secret = "xx-demo-database-password"
     },
   ]
 
