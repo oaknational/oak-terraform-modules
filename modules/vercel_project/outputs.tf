@@ -15,6 +15,6 @@ output "project_name" {
 
 output "protection_bypass_for_automation_secret" {
   description = "The Vercel project token that allows automation services to bypass Deployment Protection."
-  value       = vercel_project.this.protection_bypass_for_automation_secret
+  value       = one(vercel_project_protection_bypass.this[*].secret)
   sensitive   = true
 }
